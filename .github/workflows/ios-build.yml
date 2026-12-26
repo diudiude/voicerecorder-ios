@@ -34,7 +34,7 @@ jobs:
           DESTINATION=$(xcodebuild -project VoiceRecorder.xcodeproj \
             -scheme VoiceRecorderTests \
             -showdestinations -sdk iphonesimulator \
-            | python3 -c "import re,sys; m=re.search(r'platform:iOS Simulator, id:[^,]+, name:([^,]+)', sys.stdin.read()); print('platform=iOS Simulator,name='+m.group(1).strip() if m else '')")
+            | python3 -c "import re,sys; m=re.search(r'platform:iOS Simulator, id:[^,\n]+, name:(iPhone [^,\n]+)', sys.stdin.read()); print('platform=iOS Simulator,name='+m.group(1).strip() if m else '')")
           echo "Using destination: $DESTINATION"
           test -n "$DESTINATION"
           xcodebuild -project VoiceRecorder.xcodeproj \
