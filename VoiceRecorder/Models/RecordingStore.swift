@@ -62,7 +62,7 @@ final class RecordingStore: ObservableObject {
     private func recoverFromFilesystem() -> [Recording] {
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: AppPaths.recordingsDirectory,
-            includingPropertiesForKeys: [.creationDateAttribute]
+            includingPropertiesForKeys: []
         ) else { return [] }
 
         return files
