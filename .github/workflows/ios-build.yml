@@ -1,0 +1,46 @@
+name: iOS Build & Test
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ios-build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build app (iOS Simulator)
+        run: |
+          xcodebuild -project VoiceRecorder.xcodeproj \
+            -scheme VoiceRecorder \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Run unit tests on simulated iPhone
+        run: |
+          DESTINATION=$(xcodebuild -project VoiceRecorder.xcodeproj \
+            -scheme VoiceRecorderTests \
+            -showdestinations -sdk iphonesimulator \
+            | python3 -c "import re,sys; m=re.search(r'platform:iOS Simulator, id:[^,]+, name:([^,]+)', sys.stdin.read()); print('platform=iOS Simulator,name='+m.group(1).strip() if m else '')")
+          echo "Using destination: $DESTINATION"
+          test -n "$DESTINATION"
+          xcodebuild -project VoiceRecorder.xcodeproj \
+            -scheme VoiceRecorderTests \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "$DESTINATION" \
+            CODE_SIGNING_ALLOWED=NO \
+            test
