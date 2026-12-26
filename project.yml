@@ -1,0 +1,49 @@
+name: VoiceRecorder
+
+options:
+  bundleIdPrefix: com.workbuddy
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  autoGenerateSchemes: true
+
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ALWAYS_SEARCH_USER_PATHS: NO
+    CLANG_ENABLE_MODULES: YES
+    SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+  configs:
+    debug:
+      settings:
+        ENABLE_TESTABILITY: YES
+        DEBUG_INFORMATION_FORMAT: dwarf
+
+targets:
+  VoiceRecorder:
+    type: application
+    platform: iOS
+    sources:
+      - path: VoiceRecorder
+    settings:
+      base:
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        PRODUCT_BUNDLE_IDENTIFIER: com.workbuddy.VoiceRecorder
+        INFOPLIST_FILE: VoiceRecorder/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+
+  VoiceRecorderTests:
+    type: unit-test-bundle
+    platform: iOS
+    dependencies:
+      - target: VoiceRecorder
+    sources:
+      - path: VoiceRecorderTests
+    settings:
+      base:
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        PRODUCT_BUNDLE_IDENTIFIER: com.workbuddy.VoiceRecorderTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: VoiceRecorder

@@ -1,0 +1,16 @@
+# XcodeGen 生成的工程（CI 与本地均按需生成）
+VoiceRecorder.xcodeproj/
+*.xcodeproj/
+*.xcworkspace/
+
+# Xcode 构建产物
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+
+# macOS / 系统
+.DS_Store
+
+# WorkBuddy 内部记忆
+.workbuddy/
