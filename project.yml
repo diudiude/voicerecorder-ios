@@ -11,6 +11,8 @@ settings:
   base:
     SWIFT_VERSION: 5.0
     TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     ALWAYS_SEARCH_USER_PATHS: NO
     CLANG_ENABLE_MODULES: YES
     SWIFT_OPTIMIZATION_LEVEL: "-Onone"
@@ -47,3 +49,39 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.workbuddy.VoiceRecorderTests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: VoiceRecorder
+
+schemes:
+  VoiceRecorder:
+    build:
+      targets:
+        VoiceRecorder: all
+        VoiceRecorderTests: [test]
+    test:
+      targets:
+        - VoiceRecorderTests
+  VoiceRecorderTests:
+    build:
+      targets:
+        VoiceRecorder: all
+        VoiceRecorderTests: [test]
+    test:
+      targets:
+        - VoiceRecorderTests
+
+schemes:
+  VoiceRecorder:
+    build:
+      targets:
+        VoiceRecorder: all
+        VoiceRecorderTests: [test]
+    test:
+      targets:
+        - VoiceRecorderTests
+  VoiceRecorderTests:
+    build:
+      targets:
+        VoiceRecorder: all
+        VoiceRecorderTests: [test]
+    test:
+      targets:
+        - VoiceRecorderTests
