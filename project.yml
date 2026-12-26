@@ -35,7 +35,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
 
   VoiceRecorderTests:
-    type: unit.test.bundle
+    type: bundle.unit-test
     platform: iOS
     dependencies:
       - target: VoiceRecorder
