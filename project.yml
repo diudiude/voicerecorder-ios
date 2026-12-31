@@ -31,6 +31,7 @@ targets:
       base:
         PRODUCT_NAME: "$(TARGET_NAME)"
         PRODUCT_BUNDLE_IDENTIFIER: luying
+        DEVELOPMENT_TEAM: YDCGWAP34K
         INFOPLIST_FILE: VoiceRecorder/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1,2"
