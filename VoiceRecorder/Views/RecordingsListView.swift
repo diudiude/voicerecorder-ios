@@ -8,6 +8,7 @@ struct RecordingsListView: View {
     @State private var renameText = ""
     @State private var showRenameAlert = false
     @State private var showError = false
+    @State private var showLogShare = false
 
     var body: some View {
         NavigationStack {
@@ -43,6 +44,20 @@ struct RecordingsListView: View {
                 }
             }
             .navigationTitle("我的录音")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        DiagnosticLog.write("export diagnostics requested")
+                        showLogShare = true
+                    } label: {
+                        Image(systemName: "doc.text")
+                    }
+                    .accessibilityLabel("导出诊断日志")
+                }
+            }
+            .sheet(isPresented: $showLogShare) {
+                ShareSheet(items: [DiagnosticLog.fileURL])
+            }
             .searchable(text: $viewModel.searchText, prompt: "搜索录音名称")
             .sheet(item: $recordingToShare) { recording in
                 ShareSheet(items: [recording.fileURL])
