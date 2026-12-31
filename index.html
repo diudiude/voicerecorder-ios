@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>安装 录音机 VoiceRecorder</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 20px;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    background: #f5f6f8; color: #1c1c1e;
+    display: flex; justify-content: center;
+  }
+  .card {
+    width: 100%; max-width: 440px;
+    background: #fff; border-radius: 20px;
+    padding: 28px 24px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.06);
+  }
+  .icon {
+    width: 72px; height: 72px; border-radius: 16px;
+    background: linear-gradient(145deg, #007aff, #5856d6);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 18px;
+  }
+  .icon svg { width: 38px; height: 38px; fill: #fff; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .sub { font-size: 14px; color: #6e6e73; margin: 0 0 24px; }
+  .btn {
+    display: block; width: 100%; padding: 15px 18px;
+    background: #007aff; color: #fff; text-decoration: none;
+    border: 0; border-radius: 12px; font-size: 17px; font-weight: 600;
+    text-align: center; cursor: pointer;
+  }
+  .btn:active { background: #0062cc; }
+  .meta {
+    margin-top: 22px; padding-top: 18px;
+    border-top: 1px solid #ececef;
+    font-size: 13px; color: #6e6e73; line-height: 1.7;
+  }
+  .meta b { color: #1c1c1e; font-weight: 600; }
+  code {
+    display: block; margin-top: 10px; padding: 10px;
+    background: #f5f6f8; border-radius: 8px;
+    font-size: 11px; word-break: break-all; color: #3a3a3c;
+  }
+  ul { margin: 8px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon">
+    <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-1.7z"/></svg>
+  </div>
+  <h1>录音机 VoiceRecorder</h1>
+  <p class="sub">Ad-hoc 企业内测版 · v1.0 · 145 KB</p>
+  <a class="btn" id="install" href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fdiudiude.github.io%2Fvoicerecorder-ios%2Fmanifest.plist">在 iPhone 上安装</a>
+  <div class="meta">
+    <b>安装说明</b>
+    <ul>
+      <li>请用 iPhone 自带 <b>Safari</b> 打开本页（微信/QQ 内置浏览器无法唤起安装）。</li>
+      <li>仅适用于已注册 UDID 的测试机：<code>00008020-0018448C01A1002E</code></li>
+      <li>首次安装需在「设置 → 通用 → VPN与设备管理」中信任证书。</li>
+      <li>描述文件有效期至 2027-01-07，到期后需重新打包。</li>
+    </ul>
+    <b>直接安装链接（可复制）</b>
+    <code>itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fdiudiude.github.io%2Fvoicerecorder-ios%2Fmanifest.plist</code>
+  </div>
+</div>
+</body>
+</html>
