@@ -44,9 +44,9 @@ struct RecordView: View {
 
                     mainButton
 
-                    if state == .paused {
+                    if state == .recording || state == .paused {
                         sideButton(
-                            title: "完成",
+                            title: "保存",
                             systemImage: "checkmark",
                             tint: .blue
                         ) {
