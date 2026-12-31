@@ -30,7 +30,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: "$(TARGET_NAME)"
-        PRODUCT_BUNDLE_IDENTIFIER: com.workbuddy.VoiceRecorder
+        PRODUCT_BUNDLE_IDENTIFIER: luying
         INFOPLIST_FILE: VoiceRecorder/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1,2"
