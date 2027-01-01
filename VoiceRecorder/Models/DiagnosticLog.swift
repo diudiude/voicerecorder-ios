@@ -30,6 +30,6 @@ enum DiagnosticLog {
 
     static func header() -> String {
         let device = UIDevice.current
-        return "app=VoiceRecorder build=2 ios=\(device.systemVersion) model=\(device.model) bundle=luying"
+        return "app=VoiceRecorder build=3 ios=\(device.systemVersion) model=\(device.model) bundle=luying"
     }
 }
