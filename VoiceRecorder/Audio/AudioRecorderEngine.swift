@@ -1,4 +1,5 @@
 import AVFoundation
+import CallKit
 import Foundation
 
 enum RecordingState: Equatable {
@@ -7,8 +8,8 @@ enum RecordingState: Equatable {
     case paused
 }
 
-/// 基于 AVAudioRecorder 的录音引擎：支持开始/暂停/继续/停止与实时电平采样。
-final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDelegate {
+/// 基于 AVAudioRecorder 的录音引擎：支持开始/暂停/继续/停止、通话期间持续尝试保持录音与实时电平采样。
+final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDelegate, CXCallObserverDelegate {
     @Published private(set) var state: RecordingState = .idle
     @Published private(set) var elapsed: TimeInterval = 0
     @Published private(set) var levels: [Float] = Array(repeating: 0.02, count: 28)
@@ -18,11 +19,14 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
 
     private var recorder: AVAudioRecorder?
     private var timer: Timer?
+    private var resumeRetryTimer: Timer?
     private var currentURL: URL?
     private var recordingStartDate: Date?
     private var accumulatedDuration: TimeInterval = 0
     private var interruptionObserver: NSObjectProtocol?
-    private var interruptedDuringRecording = false
+    private let callObserver = CXCallObserver()
+    private var interruptionActive = false
+    private var retryCount = 0
 
     /// 录音正常结束（停止且时长有效）时回调，交由 ViewModel 写入列表。
     var onFinish: ((URL, TimeInterval) -> Void)?
@@ -36,12 +40,15 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
         ) { [weak self] note in
             self?.handleInterruption(note)
         }
+        callObserver.setDelegate(self, queue: .main)
     }
 
     deinit {
         if let interruptionObserver {
             NotificationCenter.default.removeObserver(interruptionObserver)
         }
+        callObserver.setDelegate(nil, queue: nil)
+        resumeRetryTimer?.invalidate()
         timer?.invalidate()
         recorder?.stop()
     }
@@ -69,7 +76,12 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
             )
 
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .default)
+            do {
+                try session.setCategory(.record, mode: .default)
+            } catch {
+                // 通话中系统可能拒绝 .record，尝试 .playAndRecord 作为备选
+                try session.setCategory(.playAndRecord, mode: .default)
+            }
             try session.setActive(true)
 
             let url = AppPaths.recordingsDirectory.appendingPathComponent(Self.makeFileName())
@@ -86,7 +98,7 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
 
             guard recorder.record() else {
                 try? session.setActive(false)
-                publishOnMain { self.errorMessage = "无法启动录音。" }
+                publishOnMain { self.errorMessage = "通话占用了麦克风，请开免提后再点录音。" }
                 return false
             }
 
@@ -102,7 +114,10 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
             }
             return true
         } catch {
-            publishOnMain { self.errorMessage = "录音初始化失败：\(error.localizedDescription)" }
+            publishOnMain {
+                self.errorMessage = "当前无法启动录音（通话占用音频或系统限制）：\(error.localizedDescription)"
+            }
+            DiagnosticLog.write("start failed: \(error.localizedDescription)")
             return false
         }
     }
@@ -116,17 +131,27 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
         recordingStartDate = nil
         state = .paused
         stopTimer()
+        stopResumeRetry()
         levels = Array(repeating: 0.02, count: Self.levelBarCount)
     }
 
     func resume() {
         guard state == .paused, let recorder else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .default)
+            try session.setActive(true)
+        } catch {
+            errorMessage = "当前无法恢复录音（通话占用音频或系统限制），请稍后重试。"
+            return
+        }
         guard recorder.record() else {
-            errorMessage = "无法继续录音。"
+            errorMessage = "无法继续录音，请开免提后重试。"
             return
         }
         recordingStartDate = Date()
         state = .recording
+        errorMessage = nil
         startTimer()
     }
 
@@ -143,10 +168,11 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
     private func finish(discard: Bool) {
         guard let recorder, state != .idle else { return }
 
-        if state == .recording, let start = recordingStartDate {
+        if state == .recording, let start = recordingStartDate, recorder.isRecording {
             accumulatedDuration += Date().timeIntervalSince(start)
         }
         stopTimer()
+        stopResumeRetry()
         recorder.stop()
 
         let url = currentURL
@@ -157,7 +183,7 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
         self.currentURL = nil
         self.recordingStartDate = nil
         self.accumulatedDuration = 0
-        self.interruptedDuringRecording = false
+        self.interruptionActive = false
         self.state = .idle
         self.elapsed = 0
         self.levels = Array(repeating: 0.02, count: Self.levelBarCount)
@@ -186,6 +212,13 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
 
     private func tick() {
         guard let recorder, state == .recording else { return }
+        if !recorder.isRecording {
+            // 通话期间被系统挂起时不推进计时，持续尝试恢复
+            if !interruptionActive {
+                attemptResumeRecording()
+            }
+            return
+        }
         if let start = recordingStartDate {
             elapsed = accumulatedDuration + Date().timeIntervalSince(start)
         }
@@ -213,7 +246,7 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
         }
     }
 
-    // MARK: - 系统音频中断（来电、其他 App 抢占音频）
+    // MARK: - 通话与音频中断：保持录音，不自动暂停
 
     private func handleInterruption(_ note: Notification) {
         guard let typeValue = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
@@ -222,28 +255,72 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
         publishOnMain {
             switch type {
             case .began:
-                DiagnosticLog.write("audio interruption began state=\(self.state)")
+                self.interruptionActive = true
+                DiagnosticLog.write("audio interruption began, state=\(self.state) (no auto pause)")
                 if self.state == .recording {
-                    self.interruptedDuringRecording = true
-                    self.pause()
-                    DiagnosticLog.write("auto paused on interruption")
+                    self.startResumeRetry()
                 }
             case .ended:
-                let optionsValue = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-                let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
-                let shouldResume = options.contains(.shouldResume)
-                DiagnosticLog.write("audio interruption ended shouldResume=\(shouldResume)")
-                if self.interruptedDuringRecording {
-                    self.interruptedDuringRecording = false
-                    if shouldResume {
-                        self.resume()
-                        DiagnosticLog.write("auto resumed after interruption")
-                    } else {
-                        self.errorMessage = "来电或系统音频已结束，录音已暂停，点「继续」可接着录。"
-                    }
+                self.interruptionActive = false
+                DiagnosticLog.write("audio interruption ended")
+                if self.state == .recording {
+                    self.startResumeRetry()
                 }
             @unknown default:
                 break
+            }
+        }
+    }
+
+    func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+        DiagnosticLog.write("call changed uuid=\(call.uuid) connected=\(call.hasConnected) ended=\(call.hasEnded)")
+        if state == .recording {
+            startResumeRetry()
+        }
+    }
+
+    private func startResumeRetry() {
+        guard state == .recording else { return }
+        attemptResumeRecording()
+        guard resumeRetryTimer == nil else { return }
+        retryCount = 0
+        resumeRetryTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.attemptResumeRecording()
+        }
+    }
+
+    private func stopResumeRetry() {
+        resumeRetryTimer?.invalidate()
+        resumeRetryTimer = nil
+        retryCount = 0
+    }
+
+    private func attemptResumeRecording() {
+        guard state == .recording, let recorder else {
+            stopResumeRetry()
+            return
+        }
+        if recorder.isRecording {
+            stopResumeRetry()
+            startTimer()
+            return
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .default)
+            try session.setActive(true)
+            guard recorder.record() else {
+                throw NSError(domain: "VoiceRecorder", code: -1, userInfo: [NSLocalizedDescriptionKey: "recorder.record() returned false"])
+            }
+            stopResumeRetry()
+            startTimer()
+            DiagnosticLog.write("recording resumed (retry=\(retryCount))")
+        } catch {
+            retryCount += 1
+            DiagnosticLog.write("resume retry \(retryCount) failed: \(error.localizedDescription)")
+            if retryCount >= 15 {
+                stopResumeRetry()
+                errorMessage = "通话期间系统占用了麦克风，未能保持录音；建议开免提或改用手持录音。"
             }
         }
     }
@@ -257,13 +334,14 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
             let url = self.currentURL
             let duration = self.accumulatedDuration
             self.stopTimer()
+            self.stopResumeRetry()
             self.recorder = nil
             self.state = .idle
             self.elapsed = 0
             self.currentURL = nil
             self.recordingStartDate = nil
             self.accumulatedDuration = 0
-            self.interruptedDuringRecording = false
+            self.interruptionActive = false
             self.levels = Array(repeating: 0.02, count: Self.levelBarCount)
             try? AVAudioSession.sharedInstance().setActive(false)
             if !flag {
