@@ -21,11 +21,27 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
     private var currentURL: URL?
     private var recordingStartDate: Date?
     private var accumulatedDuration: TimeInterval = 0
+    private var interruptionObserver: NSObjectProtocol?
+    private var interruptedDuringRecording = false
 
     /// 录音正常结束（停止且时长有效）时回调，交由 ViewModel 写入列表。
     var onFinish: ((URL, TimeInterval) -> Void)?
 
+    override init() {
+        super.init()
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] note in
+            self?.handleInterruption(note)
+        }
+    }
+
     deinit {
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+        }
         timer?.invalidate()
         recorder?.stop()
     }
@@ -141,6 +157,7 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
         self.currentURL = nil
         self.recordingStartDate = nil
         self.accumulatedDuration = 0
+        self.interruptedDuringRecording = false
         self.state = .idle
         self.elapsed = 0
         self.levels = Array(repeating: 0.02, count: Self.levelBarCount)
@@ -196,12 +213,49 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
         }
     }
 
+    // MARK: - 系统音频中断（来电、其他 App 抢占音频）
+
+    private func handleInterruption(_ note: Notification) {
+        guard let typeValue = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
+
+        publishOnMain {
+            switch type {
+            case .began:
+                DiagnosticLog.write("audio interruption began state=\(self.state)")
+                if self.state == .recording {
+                    self.interruptedDuringRecording = true
+                    self.pause()
+                    DiagnosticLog.write("auto paused on interruption")
+                }
+            case .ended:
+                let optionsValue = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+                let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue)
+                let shouldResume = options.contains(.shouldResume)
+                DiagnosticLog.write("audio interruption ended shouldResume=\(shouldResume)")
+                if self.interruptedDuringRecording {
+                    self.interruptedDuringRecording = false
+                    if shouldResume {
+                        self.resume()
+                        DiagnosticLog.write("auto resumed after interruption")
+                    } else {
+                        self.errorMessage = "来电或系统音频已结束，录音已暂停，点「继续」可接着录。"
+                    }
+                }
+            @unknown default:
+                break
+            }
+        }
+    }
+
     // MARK: - AVAudioRecorderDelegate
 
     func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
         publishOnMain {
             // 只处理非主动 stop() 触发的意外结束（如音频中断、系统回收）。
             guard self.recorder === recorder else { return }
+            let url = self.currentURL
+            let duration = self.accumulatedDuration
             self.stopTimer()
             self.recorder = nil
             self.state = .idle
@@ -209,10 +263,16 @@ final class AudioRecorderEngine: NSObject, ObservableObject, AVAudioRecorderDele
             self.currentURL = nil
             self.recordingStartDate = nil
             self.accumulatedDuration = 0
-            if !flag {
-                self.errorMessage = "录音被系统中断。"
-            }
+            self.interruptedDuringRecording = false
+            self.levels = Array(repeating: 0.02, count: Self.levelBarCount)
             try? AVAudioSession.sharedInstance().setActive(false)
+            if !flag {
+                DiagnosticLog.write("recorder finished unexpectedly; keep=\(duration >= 0.3)")
+                self.errorMessage = "录音被系统中断，已保存已录部分。"
+                if let url, duration >= 0.3 {
+                    self.onFinish?(url, duration)
+                }
+            }
         }
     }
 }
